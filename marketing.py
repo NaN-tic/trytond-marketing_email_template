@@ -1,15 +1,70 @@
-import markdown, re
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+import base64
+import binascii
+import logging
+import re
+from email.utils import make_msgid
+from urllib.parse import (
+    parse_qsl, unquote_to_bytes, urlencode, urlsplit, urlunsplit)
+
+import markdown
+from bs4 import BeautifulSoup
 from genshi.template import MarkupTemplate
 from genshi.template.base import TemplateError as GenshiTemplateError
 from trytond.modules.html_report.engine import DualRecord
 from trytond.model import ModelView, fields
 from trytond.pool import PoolMeta, Pool
 from trytond.pyson import Bool, Eval
+from trytond.report import html_to_text
+from trytond.sendmail import SMTPDataManager
+from trytond.transaction import Transaction
 import trytond.config as config
+
+logger = logging.getLogger(__name__)
 IMAGE_URL = config.get('image', 'source', default='')
 PREVIEW_EMAIL = 'user@example.com'
 PREVIEW_EMAIL_TOKEN = 'preview-token'
+
+
+def _embed_inline_images(msg):
+    html = msg.get_body(('html',))
+    if html is None:
+        return
+    content = html.get_content()
+    if not re.search(r'data:image/', content, re.IGNORECASE):
+        return
+    soup = BeautifulSoup(content, 'html.parser')
+    images = {}
+    embedded = []
+    for image in soup.find_all('img', src=True):
+        match = re.fullmatch(
+            r'data:image/([a-z0-9.+-]+)(?:;[^,;]*)*;base64,(.*)',
+            image['src'].strip(), flags=re.IGNORECASE | re.DOTALL)
+        if not match:
+            continue
+        try:
+            payload = re.sub(rb'\s+', b'', unquote_to_bytes(match[2]))
+            data = base64.b64decode(payload, validate=True)
+        except (ValueError, binascii.Error):
+            logger.warning('Unable to decode embedded marketing email image')
+            continue
+        if not data:
+            continue
+        key = (match[1].lower(), data)
+        if key not in images:
+            images[key] = make_msgid()
+        image['src'] = 'cid:' + images[key][1:-1]
+        embedded.append(image)
+    if not images:
+        return
+    html.set_content(str(soup), subtype='html')
+    for (subtype, data), cid in images.items():
+        html.add_related(data, maintype='image', subtype=subtype,
+            cid=cid, disposition='inline')
+    plain = msg.get_body(('plain',))
+    if plain is not None:
+        for image in embedded:
+            image.replace_with(image.get('alt', ''))
+        plain.set_content(html_to_text(str(soup)) or '')
 
 
 def _add_token(url, token):
@@ -257,11 +312,23 @@ class Message(metaclass=PoolMeta):
         super().send(messages)
 
     @classmethod
-    def process(cls, messages=None, emails=None, smptd_datamanager=None):
+    def process(cls, messages=None, emails=None, smtpd_datamanager=None):
         pool = Pool()
         Email = pool.get('marketing.email')
 
-        super().process(messages, emails, smptd_datamanager)
+        pending = messages
+        if pending is None:
+            pending = cls.search([('state', '=', 'sending')])
+        if not pending:
+            return
+
+        # The transaction may already have queued mail for the same server.
+        manager = Transaction().join(smtpd_datamanager or SMTPDataManager())
+        start = len(manager.queue)
+        super().process(pending, emails, manager)
+        for _, _, msg in manager.queue[start:]:
+            _embed_inline_images(msg)
+
         if messages is None:
             messages = cls.search([
                     ('state', '=', 'sending'),
