@@ -61,3 +61,29 @@ class TestSendMessage(unittest.TestCase):
         message.reload()
         self.assertEqual(message.content, content)
         self.assertEqual(message.state, 'draft')
+
+        Cron = Model.get('ir.cron')
+        cron, = Cron.find([('method', '=', 'marketing.email.message|process')])
+        with patch('trytond.sendmail.get_smtp_server') as smtp:
+            send = smtp.return_value.send_message
+            send.return_value = {}
+            message.click('send')
+            cron.click('run_once')
+            message.reload()
+            self.assertEqual(message.state, 'sent')
+            send.assert_called_once()
+
+            message.click('draft')
+            self.assertEqual(message.state, 'draft')
+            self.assertEqual(message.content, content)
+            message.title = 'Corrected news'
+            message.save()
+            send.assert_called_once()
+            message.click('send')
+            cron.click('run_once')
+            self.assertEqual(send.call_count, 2)
+            resent = send.call_args.args[0]
+            self.assertEqual(resent['Subject'], 'Corrected news')
+            self.assertIsNotNone(resent.get_body(('related',)))
+        message.reload()
+        self.assertEqual(message.state, 'sent')

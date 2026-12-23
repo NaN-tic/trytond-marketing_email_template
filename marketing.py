@@ -202,6 +202,9 @@ class Message(metaclass=PoolMeta):
     @classmethod
     def __setup__(cls):
         super().__setup__()
+        cls._transitions.add(('sent', 'draft'))
+        cls._buttons['draft']['invisible'] = ~Eval('state').in_(
+            ['sending', 'sent'])
         editable = cls.content.states.get('editable', True)
         cls.content.states['editable'] = editable & ~Bool(Eval('template'))
 
