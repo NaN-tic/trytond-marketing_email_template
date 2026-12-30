@@ -1,0 +1,43 @@
+#
+msgid ""
+msgstr "Content-Type: text/plain; charset=utf-8\n"
+
+msgctxt "field:marketing.email,new:"
+msgid "New"
+msgstr "Nou"
+
+msgctxt "field:marketing.email.list,default_from:"
+msgid "Default From"
+msgstr "Remitent per omissió"
+
+msgctxt "field:marketing.email.list,default_template:"
+msgid "Template"
+msgstr "Plantilla"
+
+msgctxt "field:marketing.email.list,default_test_email:"
+msgid "Default Test E-mail"
+msgstr "Correu de prova per omissió"
+
+msgctxt "field:marketing.email.message,html:"
+msgid "HTML"
+msgstr "HTML"
+
+msgctxt "field:marketing.email.message,markdown:"
+msgid "Markdown"
+msgstr "Markdown"
+
+msgctxt "field:marketing.email.message,preview:"
+msgid "Preview"
+msgstr "Previsualitza"
+
+msgctxt "field:marketing.email.message,preview_filename:"
+msgid "Preview Filename"
+msgstr "Nom del fitxer de previsualització"
+
+msgctxt "field:marketing.email.message,template:"
+msgid "Template"
+msgstr "Plantilla"
+
+msgctxt "view:marketing.email.list:"
+msgid "Defaults"
+msgstr "Valors per omissió"
